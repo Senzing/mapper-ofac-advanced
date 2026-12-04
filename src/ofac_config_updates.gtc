@@ -11,7 +11,7 @@
 # Identifier features (canonical names from the Senzing identifier crosswalk), template GLOBAL_ID, F1E
 # (one entity per value; different values are not forced apart):
 #   OFAC_ID      the SDN uid on every record, so other sources that cite it (OpenSanctions) bridge to it.
-#                Compared EXACTLY: the template's default ID_COMP is fuzzy, and neighbouring uids (7321 vs
+#                Compared EXACTLY: the template's default ID_COMP is fuzzy, and neighboring uids (7321 vs
 #                7322) scored as close matches, so exclusivity never separated two SDN parties.
 #   IMO_NUMBER   vessel / company IMO number ("Vessel Registration Identification")
 #   MMSI_NUMBER  Maritime Mobile Service Identity

@@ -32,21 +32,20 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # Call ./venv/bin/python explicitly: setup-python's directory is prepended to PATH ahead of the venv,
+      # so a bare `python` is the runner interpreter, not the venv.
       - name: Install dependencies
         run: |
-          python -m venv ./venv
-          source ./venv/bin/activate
-          echo "PATH=${PATH}" >> "${GITHUB_ENV}"
-          python -m pip install --upgrade pip
-          python -m pip install --group test
+          python -m venv --upgrade-deps ./venv
+          ./venv/bin/python -m pip install --group test
 
       # The mapper prefers lxml and falls back to the standard-library parser; test both.
       - name: Run tests with the lxml parser (coverage at least 80%)
         run: |
-          coverage run --source=src -m pytest
-          coverage report --fail-under=80
+          ./venv/bin/python -m coverage run --source=src -m pytest
+          ./venv/bin/python -m coverage report --fail-under=80
 
       - name: Run tests with the standard-library parser
         run: |
-          python -m pip uninstall --yes lxml
-          python -m pytest
+          ./venv/bin/python -m pip uninstall --yes lxml
+          ./venv/bin/python -m pytest
