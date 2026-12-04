@@ -1,132 +1,178 @@
-# mapper-ofac-advanced
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/senzing-logo-dark-theme.png">
+    <img src="assets/senzing-logo-light-theme.png" alt="Senzing" width="240">
+  </picture>
+</p>
 
-Strict-mode ETL that converts the U.S. Treasury OFAC Advanced XML feed into
-Senzing-compatible JSON records.
+<h1 align="center">mapper-ofac-advanced</h1>
+
+<p align="center"><b>Map the OFAC Advanced sanctions XML to JSON records for entity resolution</b></p>
+
+<img src="assets/ember-rule.svg" alt="" width="100%" height="4">
 
 ## Overview
 
-This mapper ingests the OFAC "Advanced" sanctions feed and emits JSONL that
-conforms to Senzing's strict-mode schema. It implements the mapping rules laid
-out in `mapping_proposal.md`, including full coverage of the 72 `FeatureType`
-codes and 86 `IDRegDocType` codes provided with the data set. The transformer:
+This mapper converts the U.S. Treasury Office of Foreign Assets Control (OFAC) Advanced sanctions feed
+(`sdn_advanced.xml`) into JSON Lines that the SENZING® SDK loads: one record per sanctioned party (person,
+organization, vessel or aircraft), with names, dates, nationality, addresses, identifiers, relationships and
+sanctions metadata. It needs only the Python standard library and uses `lxml` for faster parsing when it is
+installed.
 
-- Parses OFAC Advanced XML using `lxml` when available (falls back to the
-  Python standard library parser).
-- Applies deterministic lookups from the static tables under `src/config/` for
-  feature and identity-document handling.
-- Preserves relationships between parties, builds sanctions metadata, and
-  emits a JSON record per entity.
-- Produces JSON that is compatible with `lint_senzing_json.py` in strict mode.
+The mapping tables live in `src/config/`:
 
-## Repository Layout
+- `src/config/feature_mappings.py` maps OFAC feature types to Senzing Entity Specification attributes.
+- `src/config/id_doc_mappings.py` maps OFAC identity-document types to identifier features and types.
 
-- `src/ofac_advanced_mapper.py` - main transformer and CLI entry point.
-- `src/config/feature_mappings.py` - map of OFAC feature codes to Senzing
-  feature definitions.
-- `src/config/id_doc_mappings.py` - map of identity document types.
-- `input/` - optional location for raw OFAC XML (sample file: `sdn_advanced.xml`).
-- `output/` - suggested destination for generated JSONL.
+Lookups that ship inside the feed (countries, relationship types, sanctions programs) are read from the XML
+itself, so the output follows the reference values of the file being mapped.
 
 ## Requirements
 
-- Python 3.9 or newer.
-- Optional: `lxml` for faster XML parsing (`pip install lxml`).
+- Python 3.11 or newer.
+- Optional: `lxml` for faster XML parsing (`python -m pip install lxml`). Without it the mapper falls back to
+  the standard-library parser.
 
-No runtime packages beyond the Python standard library are required. Development
-tooling such as `black`, `flake8`, and `pytest` are listed in
-`development-requirements.txt`.
+## Usage
 
-## Quick Start
-
-1. (Optional) Create a virtual environment and install development tools:
+1. Download the OFAC Advanced XML (`sdn_advanced.xml`) from the Treasury Sanctions List Service.
+2. Run the mapper:
 
    ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r development-requirements.txt
+   python src/ofac_advanced_mapper.py sdn_advanced.xml --output-jsonl ofac_advanced.jsonl
    ```
 
-2. Obtain the latest OFAC Advanced XML (`sdn_advanced.xml`) from the Treasury
-   Sanctions List Service and place it under `input/` or another directory of
-   your choice.
+   It writes one JSON object per line (default output file: `ofac_strict.jsonl`) and logs record, feature,
+   relationship and identifier counts when it finishes. Every record has `DATA_SOURCE` `OFAC_ADVANCED`.
 
-3. Run the transformer:
+3. Update the Senzing configuration before the first load (next section), then load the file.
 
-   ```bash
-   python src/ofac_advanced_mapper.py input/sdn_advanced.xml --output-jsonl output/ofac_strict.jsonl
-   ```
+## Senzing configuration
 
-   The command writes one JSON object per line to the specified destination and
-   logs processing statistics on completion.
+The mapper emits features that are not in the default Senzing configuration. Apply the configuration updates
+before loading, or those attributes are ignored at load:
 
-4. Load the emitted JSONL into Senzing or feed it into downstream tooling as
-   needed. Senzing config prerequisite: apply
-   `sz_configtool -f src/ofac_config_updates.gtc` before loading. It registers
-   the custom features the mapper emits (`OFAC_ID`, `IMO_NUMBER`,
-   `MMSI_NUMBER`, `CALL_SIGN`, `ISIN_NUMBER`) and `NATIONAL_ID_SUBTYPE`;
-   without it those attributes are ignored at load. The mapper also emits
-   `TAX_ID_TYPE`, which Senzing 4.4's default config has; for an engine whose
-   config predates it, also apply `src/ofac_config_updates_tax_id_type.gtc`.
+```bash
+sz_configtool -f src/ofac_config_updates.gtc
+```
 
-## Configuration and Mapping
+`src/ofac_config_updates.gtc` registers:
 
-Feature-family and identity-document handling is driven by the static lookup
-tables in `src/config/`. Each file exports dictionaries keyed by OFAC code
-values with metadata describing the Senzing feature payload. Update these files
-when OFAC introduces new codes or when mapping rules evolve.
+| Attribute | What it holds |
+| --- | --- |
+| `OFAC_ID` | the SDN party uid, on every record (also its `RECORD_ID`), compared exactly |
+| `IMO_NUMBER` | vessel IMO number (Vessel Registration Identification) |
+| `MMSI_NUMBER` | Maritime Mobile Service Identity |
+| `CALL_SIGN` | vessel call sign |
+| `ISIN_NUMBER` | ISIN |
+| `NATIONAL_ID_SUBTYPE` | the registry under a broad `NATIONAL_ID_TYPE`: `OGRNIP` and `USCC` under `REGISTRATION_NUMBER` |
 
-The transformer also builds lookups directly from the XML (country codes,
-relationship types, sanctions measures, etc.) to ensure the emitted JSON uses
-the latest values packaged with the feed.
+The file was verified with `sz_configtool` against the Senzing SDK 4.4.3 default configuration. The mapper also
+emits `TAX_ID_TYPE`, which the Senzing SDK 4.4 default configuration already has. For an engine whose
+configuration predates it, also apply `src/ofac_config_updates_tax_id_type.gtc`; do not apply that file to a
+configuration that already has `TAX_ID_TYPE`, because `sz_configtool` then does not save.
 
-Identifier types are documented in `docs/id-type-normalization.md`, whose
-per-type table is generated from `src/config/id_doc_mappings.py`
-(`python tests/test_docs_id_table.py`). In that file `"group"` is descriptive
-only; `"payload": True` routes a document type to a top-level payload attribute.
+## Output
 
-Names: a person's name is emitted as `NAME_FULL` (the documented name's parts
-joined), an organization, vessel or aircraft name as `NAME_ORG`, and a name of
-unknown type as `NAME_FULL`. The feed's name parts carry no reliable type of
-their own and the mapper does not parse names, so no `NAME_FIRST`/`NAME_LAST`
-parts are emitted. Genuine typed parts, if they become available, belong in a
-separate name feature, never mixed with `NAME_FULL` in the same feature.
+A person record, abbreviated:
 
-Top-level payload attributes (from payload features or payload document types)
-keep every distinct value a party carries, in document order, joined with
-`"; "`; identical repeats collapse to one value and a single value is written
-unchanged.
+```json
+{
+  "DATA_SOURCE": "OFAC_ADVANCED",
+  "RECORD_ID": "1001",
+  "FEATURES": [
+    {"RECORD_TYPE": "PERSON"},
+    {"OFAC_ID": "1001"},
+    {"NAME_FULL": "PERSONA EXEMPLAR", "NAME_TYPE": "PRIMARY"},
+    {"DATE_OF_BIRTH": "1948-12-10"},
+    {"NATIONALITY": "Egypt"},
+    {"PASSPORT_NUMBER": "P123", "PASSPORT_COUNTRY": "EG"},
+    {"REL_ANCHOR_DOMAIN": "OFAC_ADVANCED", "REL_ANCHOR_KEY": "1001"},
+    {"REL_POINTER_DOMAIN": "OFAC_ADVANCED", "REL_POINTER_KEY": "2001", "REL_POINTER_ROLE": "CONTROLLED_BY"}
+  ],
+  "SANCTIONS_LIST": "SDN",
+  "SANCTIONS_PROGRAMS": "SDGT",
+  "SANCTIONS_DATE": "2020-01-02"
+}
+```
 
-Dates: the feed states every date as a `DatePeriod`. The mapper emits it at the
-precision the bounds state: an exact date as `YYYY-MM-DD`, a whole month as
-`YYYY-MM`, a whole year (or two dates within one year) as `YYYY`. A period
-spanning several years ("1955 to 1957") emits each year as its own date feature
-(one `DATE_OF_BIRTH` / `REGISTRATION_DATE` per year; a top-level payload date
-such as `AIRCRAFT_MANUFACTURE_DATE` holds the years joined with `"; "`). A span
-longer than `MAX_DATE_SPAN_YEARS` (20) is treated as malformed: only its two
-bound years are emitted and a warning is logged.
+An organization record, abbreviated:
 
-## Development Notes
+```json
+{
+  "DATA_SOURCE": "OFAC_ADVANCED",
+  "RECORD_ID": "5001",
+  "FEATURES": [
+    {"RECORD_TYPE": "ORGANIZATION"},
+    {"OFAC_ID": "5001"},
+    {"NAME_ORG": "SAMPLE TRADING LTD", "NAME_TYPE": "PRIMARY"},
+    {"TAX_ID_TYPE": "EIN", "TAX_ID_NUMBER": "00-0000001", "TAX_ID_COUNTRY": "US"},
+    {"NATIONAL_ID_TYPE": "REGISTRATION_NUMBER", "NATIONAL_ID_SUBTYPE": "USCC",
+     "NATIONAL_ID_NUMBER": "91000000TEST00001X", "NATIONAL_ID_COUNTRY": "CN"}
+  ]
+}
+```
 
-- Formatting: the project targets Black's default style with a 120-character
-  line length (`pyproject.toml`).
-- Linting: run `flake8 src` to surface warnings such as unused imports or
-  variables.
-- Testing: `python -m pytest --cov=src tests` (coverage target 80%).
-- Editing: adhere to ASCII unless a file already uses non-ASCII characters.
+- **Names.** A person's name is `NAME_FULL` (the documented name parts joined); an organization, vessel or
+  aircraft name is `NAME_ORG`; a party of unknown type gets `NAME_FULL`. Names are not parsed into
+  `NAME_FIRST` / `NAME_LAST`, because the feed's name parts carry no reliable type. `NAME_TYPE` is
+  `PRIMARY`, `AKA`, `FKA` or `NKA` from the alias type.
+- **Dates.** `DATE_OF_BIRTH`, `REGISTRATION_DATE` and the other dates are emitted at the precision the feed
+  states: `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. A period that spans several years ("1955 to 1957") emits each
+  year as its own date feature. A span longer than 20 years (`MAX_DATE_SPAN_YEARS`) is treated as malformed:
+  only its two bound years are emitted and a warning is logged.
+- **Nationality and citizenship.** `NATIONALITY` and `CITIZENSHIP` take the text of the referenced location.
+- **Relationships.** Each record anchors itself (`REL_ANCHOR_*`) and points at related parties
+  (`REL_POINTER_*`) with a role such as `CONTROLLED_BY` or `OWNS_CONTROLS`; former relationships get a
+  `FORMER_` prefix.
+- **Payload.** Values that do not identify a party (sanctions list and programs, vessel flag, title,
+  Chinese Commercial Code, Government Gazette Number and others) are top-level attributes, not features.
+  When a party has several distinct values for one attribute, they are joined with `"; "` in document order.
 
-## Troubleshooting
+## Identifier typing
 
-- **Memory or performance issues** - install `lxml` to leverage C-accelerated
-  parsing. The fallback ElementTree parser is slower on large feeds.
-- **Malformed JSON output** - ensure you are using the latest mapping tables
-  and that the source XML is the official OFAC Advanced feed without
-  modification.
-- **Schema validation errors in Senzing** - run the generated file through
-  `lint_senzing_json.py` (shipped alongside the mapper) to identify formatting
-  gaps.
+Identifier types follow the Senzing identifier crosswalk vocabulary, so the same identifier from different
+sources lands in the same feature and type and can resolve:
+
+- A source identifier with an explicit label maps as labelled (a mislabelled value is a defect in the source,
+  not something the mapper corrects).
+- Type values are the canonical upper-case tokens: `REGISTRATION_NUMBER`, `VAT`, `EIN`, `NIT`, `INN`,
+  `CUIT`, `CURP`, `DNI`, `CEDULA` and so on.
+- A generic label that names no specific scheme ("National ID No.", "Tax ID No.") leaves the `*_TYPE`
+  blank; the feature already states the class.
+- Business registrations are `NATIONAL_ID_TYPE=REGISTRATION_NUMBER`. A specific registry is named with
+  `NATIONAL_ID_SUBTYPE`: `OGRNIP` (Russia) and `USCC` (the Unified Social Credit Code of China).
+- Tax identifiers are `TAX_ID`: US FEIN is `TAX_ID_TYPE=EIN` (country `US`), NIT is `TAX_ID_TYPE=NIT`,
+  VAT is `TAX_ID_TYPE=VAT`, CUIT is `TAX_ID_TYPE=CUIT` (country `AR`) and a Russian-issued "Tax ID No." is
+  `TAX_ID_TYPE=INN`.
+- Passports, SSNs, driver's licenses and LEIs use their dedicated features. Licenses, permits, voter and
+  other many-per-party documents use `OTHER_ID` with a canonical token (`LICENSE`, `PERMIT`, `ELECTORAL`, ...).
+
+`docs/id-type-normalization.md` explains the rules and ends with the full per-document-type table, generated
+from `src/config/id_doc_mappings.py`. Regenerate it after changing the mapping:
+
+```bash
+python tests/test_docs_id_table.py
+```
+
+## Development
+
+Install the test and lint tools from the dependency groups in `pyproject.toml` (pip 25.1 or newer):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --group test --group lint
+```
+
+- Tests: `python -m pytest`; with coverage, `coverage run --source=src -m pytest && coverage report
+  --fail-under=80`.
+- Lint: `pylint $(git ls-files '*.py')` and `black --check .` (120-character lines).
+
+Pull requests run pylint, pytest (with and without `lxml`), a spellcheck, workflow linting and a `pip-audit`
+scan of every dependency group.
 
 ## Contributing
 
-Bug reports and pull requests are welcome. Please adhere to the coding and
-formatting guidance above and include updates to the mapping documentation when
-introducing new features.
+Bug reports and pull requests are welcome; see `CONTRIBUTING.md`. When a change alters the emitted JSON,
+update `CHANGELOG.md` and, for identifier changes, regenerate the table in `docs/id-type-normalization.md`.

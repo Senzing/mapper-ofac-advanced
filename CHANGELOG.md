@@ -34,6 +34,9 @@ Behavior changes to the emitted JSON; re-map and reload to pick them up.
   `SWIFT_BIC`, `GIIN`, `AIRCRAFT_MSN`, `AIRCRAFT_TAIL`, `ELECTORAL`, `MILITARY_SERVICE`, `RESIDENCY`,
   `IMMIGRATION`, `SCAC`, `CAAT`, `CRYPTO_<ASSET>`); CUIT is `TAX_ID_TYPE=CUIT` (AR); a Russian "Tax ID No." is
   `TAX_ID_TYPE=INN`; OGRNIP's subtype is `OGRNIP`; File Number is a `REGISTRATION_NUMBER`.
+- Labelled tax schemes carry their crosswalk token instead of a blank type: US FEIN is `TAX_ID_TYPE=EIN`
+  (country `US`) and NIT # is `TAX_ID_TYPE=NIT`. China's Unified Social Credit Code (USCC and its certificate,
+  USCCC) is `REGISTRATION_NUMBER` with `NATIONAL_ID_SUBTYPE=USCC`.
 - Values that do not identify the entity are top-level payload, not identifiers: vessel flags, Title (a
   position held; was a separate `NAME_PREFIX` that fragmented the name), UN/LOCODE, equity ticker, MICEX code,
   PAIPA text, Serial No., Trademark number, Branch Unit Number, Entity Code.
@@ -60,7 +63,8 @@ Behavior changes to the emitted JSON; re-map and reload to pick them up.
   config that predates it.
 - `NATIONAL_ID_SUBTYPE=OGRNIP` for OGRNIP (registered by `src/ofac_config_updates.gtc`; ignored at load
   without it).
-- pytest suite under `tests/`.
+- pytest suite under `tests/`, run on every pull request (Python 3.11-3.13, with and without `lxml`, coverage
+  at least 80%).
 
 ## [1.0.0] - yyyy-mm-dd
 
