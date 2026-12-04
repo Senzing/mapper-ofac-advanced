@@ -44,8 +44,8 @@ def _names(is_person, parts):
 
 def test_person_name_is_name_full_without_parts():
     """A person is NAME_FULL only: typed parts (Last/First Name) are joined, never emitted as NAME_* parts."""
-    (name,) = _names(True, [("1520", "ZUMAR"), ("1521", "ABOUD")])
-    assert name == {"NAME_FULL": "ZUMAR ABOUD", "NAME_TYPE": "PRIMARY"}
+    (name,) = _names(True, [("1520", "PERSONA"), ("1521", "EXEMPLAR")])
+    assert name == {"NAME_FULL": "PERSONA EXEMPLAR", "NAME_TYPE": "PRIMARY"}
     assert not NAME_PARTS & set(name)
 
 
@@ -88,14 +88,14 @@ def test_unrecognized_subtype_emits_no_record_type_and_warns(caplog):
 
 def test_name_without_record_type_is_name_full_without_parts():
     """Unknown type (e.g. a person whose profile has no subtype): NAME_FULL only, never NAME_ORG or parts."""
-    (name,) = _names(None, [("1520", "ZUMAR"), ("1521", "ABOUD")])
-    assert name == {"NAME_FULL": "ZUMAR ABOUD", "NAME_TYPE": "PRIMARY"}
+    (name,) = _names(None, [("1520", "PERSONA"), ("1521", "EXEMPLAR")])
+    assert name == {"NAME_FULL": "PERSONA EXEMPLAR", "NAME_TYPE": "PRIMARY"}
 
 
 def test_person_without_record_type_end_to_end():
     """A party whose Profile lacks PartySubTypeID gets NAME_FULL names (not NAME_ORG) from _transform_party."""
-    party = _party([("1520", "ZUMAR"), ("1521", "ABOUD")])
+    party = _party([("1520", "PERSONA"), ("1521", "EXEMPLAR")])
     record = StrictOFACTransformer()._transform_party(party)  # pylint: disable=protected-access
     assert not any("RECORD_TYPE" in f for f in record["FEATURES"])
     names = [f for f in record["FEATURES"] if "NAME_TYPE" in f]
-    assert names == [{"NAME_FULL": "ZUMAR ABOUD", "NAME_TYPE": "PRIMARY"}]
+    assert names == [{"NAME_FULL": "PERSONA EXEMPLAR", "NAME_TYPE": "PRIMARY"}]

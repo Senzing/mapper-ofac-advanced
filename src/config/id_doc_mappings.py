@@ -16,9 +16,10 @@
 #
 # Every TYPE token is the canonical one from the Senzing identifier crosswalk vocabulary (this table is the
 # OFAC-specific mapping of OFAC's labels onto it). Type values: the business-registration family (incl.
-# state file numbers) -> NATIONAL_ID_TYPE=REGISTRATION_NUMBER; OGRNIP -> REGISTRATION_NUMBER +
-# NATIONAL_ID_SUBTYPE=OGRNIP (registered by src/ofac_config_updates.gtc). Tax ids -> TAX_ID with no
-# TAX_ID_TYPE for a generic tax number, TAX_ID_TYPE=VAT for VAT, CUIT (AR) and INN (a Russian Tax ID No.).
+# state file numbers) -> NATIONAL_ID_TYPE=REGISTRATION_NUMBER; OGRNIP and China's USCC -> REGISTRATION_NUMBER
+# + NATIONAL_ID_SUBTYPE=OGRNIP / USCC (registered by src/ofac_config_updates.gtc). Tax ids -> TAX_ID with no
+# TAX_ID_TYPE for a generic tax number; a labelled scheme keeps its token: TAX_ID_TYPE=VAT, CUIT (AR), EIN
+# (US FEIN), NIT, and INN (a Russian Tax ID No.).
 # LEIs -> LEI_NUMBER; IMO / MMSI -> the IMO_NUMBER / MMSI_NUMBER features (registered by the .gtc). Named
 # person schemes carry an upper-case scheme token (CURP, DNI, CEDULA, ...); generic "national id" labels
 # carry no NATIONAL_ID_TYPE (the feature already declares the class). Voter/electoral and many-per-entity or
@@ -164,6 +165,7 @@ ID_DOC_MAPPINGS = {
         "name": "NIT #",
         "group": "TAX IDENTIFIERS (Classification per Spec Decision Tree)",
         "instructions": [
+            ("TAX_ID_TYPE", "NIT"),
             ("TAX_ID_NUMBER", None),
             ("TAX_ID_COUNTRY", None),
         ],
@@ -172,6 +174,7 @@ ID_DOC_MAPPINGS = {
         "name": "US FEIN",
         "group": "TAX IDENTIFIERS (Classification per Spec Decision Tree)",
         "instructions": [
+            ("TAX_ID_TYPE", "EIN"),
             ("TAX_ID_NUMBER", None),
             ("TAX_ID_COUNTRY", "US"),
         ],
@@ -765,6 +768,7 @@ ID_DOC_MAPPINGS = {
         "group": "BUSINESS/ORGANIZATION REGISTRATIONS (National-level)",
         "instructions": [
             ("NATIONAL_ID_TYPE", "REGISTRATION_NUMBER"),
+            ("NATIONAL_ID_SUBTYPE", "USCC"),
             ("NATIONAL_ID_NUMBER", None),
             ("NATIONAL_ID_COUNTRY", "CN"),
         ],
@@ -862,6 +866,7 @@ ID_DOC_MAPPINGS = {
         "group": "BUSINESS/ORGANIZATION REGISTRATIONS (National-level)",
         "instructions": [
             ("NATIONAL_ID_TYPE", "REGISTRATION_NUMBER"),
+            ("NATIONAL_ID_SUBTYPE", "USCC"),
             ("NATIONAL_ID_NUMBER", None),
             ("NATIONAL_ID_COUNTRY", "CN"),
         ],

@@ -73,6 +73,7 @@ FIXTURE = f"""<?xml version="1.0" encoding="utf-8"?>
     <CountryValues>
       <Country ID="11" ISO2="RU">Russia</Country>
       <Country ID="12" ISO2="EG">Egypt</Country>
+      <Country ID="13" ISO2="CO">Colombia</Country>
     </CountryValues>
     <FeatureTypeValues>
       <FeatureType ID="8">Birthdate</FeatureType>
@@ -94,6 +95,9 @@ FIXTURE = f"""<?xml version="1.0" encoding="utf-8"?>
       <IDRegDocType ID="92897">Standard Carrier Alpha Code (SCAC)</IDRegDocType>
       <IDRegDocType ID="1626">Vessel Registration Identification</IDRegDocType>
       <IDRegDocType ID="91264">MMSI</IDRegDocType>
+      <IDRegDocType ID="1575">NIT #</IDRegDocType>
+      <IDRegDocType ID="1576">US FEIN</IDRegDocType>
+      <IDRegDocType ID="2001">Unified Social Credit Code (USCC)</IDRegDocType>
     </IDRegDocTypeValues>
     <ListValues><List ID="1550">SDN List</List></ListValues>
     <SanctionsTypeValues>
@@ -130,10 +134,13 @@ FIXTURE = f"""<?xml version="1.0" encoding="utf-8"?>
     {_doc(11, 92897, 201, "TLOJ")}
     {_doc(12, 1626, 401, "IMO 9187629")}
     {_doc(13, 91264, 401, "572469210")}
+    {_doc(14, 1576, 501, "00-0000001")}
+    {_doc(15, 1575, 501, "900000001-0", country_id=13)}
+    {_doc(16, 2001, 501, "91000000TEST00001X")}
   </IDRegDocuments>
   <DistinctParties>
     <DistinctParty FixedRef="1001"><Profile ID="1001" PartySubTypeID="4">
-      <Identity ID="101" Primary="true">{_alias("ZUMAR ABOUD")}</Identity>
+      <Identity ID="101" Primary="true">{_alias("PERSONA EXEMPLAR")}</Identity>
       <Feature ID="1" FeatureTypeID="8"><FeatureVersion ID="1" ReliabilityID="1">
         <DatePeriod CalendarTypeID="1">
           <Start Approximate="false"><From><Year>1938</Year><Month>1</Month><Day>1</Day></From>
@@ -173,6 +180,9 @@ FIXTURE = f"""<?xml version="1.0" encoding="utf-8"?>
       {_feature(40, 1, _detail("T2EU4"))}
       {_feature(41, 3, _detail("Panama"))}
     </Profile></DistinctParty>
+    <DistinctParty FixedRef="5001"><Profile ID="5001" PartySubTypeID="3">
+      <Identity ID="501" Primary="true">{_alias("SAMPLE TRADING LTD")}</Identity>
+    </Profile></DistinctParty>
     <DistinctParty FixedRef="3001"><Profile ID="3001" PartySubTypeID="9">
       <Identity ID="301" Primary="true">{_alias("UNKNOWN KIND")}</Identity>
     </Profile></DistinctParty>
@@ -202,7 +212,7 @@ def _records(tmp_path):
     transformer = StrictOFACTransformer()
     transformer.load(xml_path)
     stats = transformer.transform(output_jsonl=out)
-    assert stats["processed"] == stats["emitted"] == 4
+    assert stats["processed"] == stats["emitted"] == 5
     return {r["RECORD_ID"]: r for r in map(json.loads, out.read_text(encoding="utf-8").splitlines())}
 
 
@@ -264,6 +274,24 @@ def test_russian_tax_id_is_inn_other_tax_ids_untyped(records):
     assert _features_with(records["1001"], "TAX_ID_NUMBER") == [{"TAX_ID_NUMBER": "EG-TAX-1", "TAX_ID_COUNTRY": "EG"}]
 
 
+def test_labelled_schemes_carry_crosswalk_tokens(records):
+    """US FEIN -> TAX_ID_TYPE=EIN (US); NIT # -> TAX_ID_TYPE=NIT with the issuing country; USCC ->
+    REGISTRATION_NUMBER + NATIONAL_ID_SUBTYPE=USCC (CN)."""
+    org = records["5001"]
+    assert _features_with(org, "TAX_ID_NUMBER") == [
+        {"TAX_ID_TYPE": "EIN", "TAX_ID_NUMBER": "00-0000001", "TAX_ID_COUNTRY": "US"},
+        {"TAX_ID_TYPE": "NIT", "TAX_ID_NUMBER": "900000001-0", "TAX_ID_COUNTRY": "CO"},
+    ]
+    assert _features_with(org, "NATIONAL_ID_NUMBER") == [
+        {
+            "NATIONAL_ID_TYPE": "REGISTRATION_NUMBER",
+            "NATIONAL_ID_SUBTYPE": "USCC",
+            "NATIONAL_ID_NUMBER": "91000000TEST00001X",
+            "NATIONAL_ID_COUNTRY": "CN",
+        }
+    ]
+
+
 def test_vessel_identifiers_use_dedicated_features_and_flag_is_payload(records):
     """IMO / MMSI / call sign -> their own features; the flag (a country shared by many vessels) -> payload."""
     vessel = records["4001"]
@@ -283,7 +311,7 @@ def test_title_is_payload_not_a_name_part(records):
 
 def test_names_follow_record_type(records):
     """Person -> NAME_FULL, organization -> NAME_ORG, unrecognized subtype -> NAME_FULL."""
-    assert _features_with(records["1001"], "NAME_FULL")[0]["NAME_FULL"] == "ZUMAR ABOUD"
+    assert _features_with(records["1001"], "NAME_FULL")[0]["NAME_FULL"] == "PERSONA EXEMPLAR"
     assert _features_with(records["2001"], "NAME_ORG")[0]["NAME_ORG"] == "CIMEX, S.A."
     unknown = records["3001"]
     assert not _features_with(unknown, "RECORD_TYPE") and not _features_with(unknown, "NAME_ORG")
@@ -366,7 +394,7 @@ def test_main_writes_jsonl(tmp_path):
     xml_path.write_text(FIXTURE, encoding="utf-8")
     out = tmp_path / "cli.jsonl"
     assert main([str(xml_path), "--output-jsonl", str(out)]) == 0
-    assert len(out.read_text(encoding="utf-8").splitlines()) == 4
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 5
 
 
 def test_organization_features_payload_and_fallbacks(records):

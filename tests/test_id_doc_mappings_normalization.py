@@ -4,11 +4,13 @@ What the mapping emits (these tests assert each point):
 
 * The business-registration family collapses to ``NATIONAL_ID_TYPE=REGISTRATION_NUMBER``.
 * OGRNIP is ``NATIONAL_ID_TYPE=REGISTRATION_NUMBER`` plus ``NATIONAL_ID_SUBTYPE=OGRNIP`` (the subtype is
-  registered by src/ofac_config_updates.gtc; see the note on entry 2772).
+  registered by src/ofac_config_updates.gtc; see the note on entry 2772); China's Unified Social Credit Code
+  is ``REGISTRATION_NUMBER`` plus ``NATIONAL_ID_SUBTYPE=USCC``.
 * Named person schemes carry an upper-case scheme token (``CURP``, ``DNI``, ``CEDULA``, ...); generic
   "national id" labels carry no ``NATIONAL_ID_TYPE`` (the feature already declares the class).
 * Tax identifiers live on ``TAX_ID``: a generic tax number has no ``TAX_ID_TYPE``; VAT is
-  ``TAX_ID_TYPE=VAT``; CUIT is ``TAX_ID_TYPE=CUIT`` (AR); a Russian "Tax ID No." is ``TAX_ID_TYPE=INN``.
+  ``TAX_ID_TYPE=VAT``; CUIT is ``TAX_ID_TYPE=CUIT`` (AR); US FEIN is ``TAX_ID_TYPE=EIN`` (US); NIT is
+  ``TAX_ID_TYPE=NIT``; a Russian "Tax ID No." is ``TAX_ID_TYPE=INN``.
 * LEIs route to the ``LEI_NUMBER`` feature.
 * IMO and MMSI route to the dedicated ``IMO_NUMBER`` / ``MMSI_NUMBER`` features.
 * Many-per-entity or reissued documents (licenses, permits, electoral, ...) stay on the non-exclusive
@@ -79,6 +81,30 @@ def test_ogrnip_carries_ogrnip_subtype():
     assert instr.get("NATIONAL_ID_COUNTRY") == "RU"
 
 
+def test_uscc_carries_uscc_subtype():
+    # China's Unified Social Credit Code is the company registration number, so it stays in the broad
+    # REGISTRATION_NUMBER namespace and names its registry with NATIONAL_ID_SUBTYPE=USCC (crosswalk entry USCC).
+    # Both OFAC labels for it (the code, 2001, and its certificate, 1747) carry the same subtype.
+    for id_ in (1747, 2001):
+        assert _instr(id_) == {
+            "NATIONAL_ID_TYPE": "REGISTRATION_NUMBER",
+            "NATIONAL_ID_SUBTYPE": "USCC",
+            "NATIONAL_ID_NUMBER": None,
+            "NATIONAL_ID_COUNTRY": "CN",
+        }, id_
+
+
+def test_subtype_only_with_registration_number():
+    # A subtype narrows a broad type: it is never set without NATIONAL_ID_TYPE=REGISTRATION_NUMBER, and its
+    # token is upper case like every other type token.
+    for id_, entry in ID_DOC_MAPPINGS.items():
+        instr = dict(entry["instructions"])
+        subtype = instr.get("NATIONAL_ID_SUBTYPE")
+        if subtype is not None:
+            assert instr.get("NATIONAL_ID_TYPE") == "REGISTRATION_NUMBER", id_
+            assert subtype == subtype.upper(), id_
+
+
 def test_feature_class_unified_no_other_id_registration_leftovers():
     for id_, entry in ID_DOC_MAPPINGS.items():
         instr = dict(entry["instructions"])
@@ -147,13 +173,11 @@ def test_tax_schemes_route_to_tax_id_blank_type():
         1481,
         1578,
         1582,
-        1576,
         1592,
         1596,
         1609,
         1638,
         1646,
-        1575,
         1633,
     )
     for id_ in expected:
@@ -166,6 +190,18 @@ def test_cuit_is_tax_id_type_cuit_argentina():
     # CUIT (Clave Unica de Identificacion Tributaria) is Argentina's tax id: the crosswalk vocabulary puts it
     # on TAX_ID with TAX_ID_TYPE=CUIT, country AR.
     assert _instr(1595) == {"TAX_ID_TYPE": "CUIT", "TAX_ID_NUMBER": None, "TAX_ID_COUNTRY": "AR"}
+
+
+def test_us_fein_is_tax_id_type_ein_us():
+    # OFAC labels this document "US FEIN": a named scheme, so it carries the crosswalk token EIN (FEIN is the
+    # crosswalk's synonym for EIN), not a blank type, and the issuer is fixed to US.
+    assert _instr(1576) == {"TAX_ID_TYPE": "EIN", "TAX_ID_NUMBER": None, "TAX_ID_COUNTRY": "US"}
+
+
+def test_nit_is_tax_id_type_nit():
+    # "NIT #" names the Latin American NIT scheme (crosswalk entry NIT). Several countries issue it, so the
+    # country comes from the document, not a constant.
+    assert _instr(1575) == {"TAX_ID_TYPE": "NIT", "TAX_ID_NUMBER": None, "TAX_ID_COUNTRY": None}
 
 
 def test_russian_tax_id_no_is_inn_by_issuer():

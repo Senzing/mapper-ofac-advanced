@@ -2,7 +2,6 @@
   "version": "0.2",
   "language": "en",
   "words": [
-    "Aboud",
     "Alfanumerico",
     "analysing",
     "applehelp",
@@ -96,8 +95,7 @@
     "USCCC",
     "vatCode",
     "venv",
-    "virtualenv",
-    "Zumar"
+    "virtualenv"
   ],
   "ignorePaths": [
     ".git/**",

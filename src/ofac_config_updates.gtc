@@ -23,7 +23,8 @@ templateAdd               {"feature": "MMSI_NUMBER", "template": "GLOBAL_ID", "b
 templateAdd               {"feature": "CALL_SIGN", "template": "GLOBAL_ID", "behavior": "F1E"}
 templateAdd               {"feature": "ISIN_NUMBER", "template": "GLOBAL_ID", "behavior": "F1E"}
 
-# NATIONAL_ID_SUBTYPE: the sub-registry under a broad NATIONAL_ID_TYPE (OGRNIP under REGISTRATION_NUMBER).
+# NATIONAL_ID_SUBTYPE: the sub-registry under a broad NATIONAL_ID_TYPE (OGRNIP and USCC under
+# REGISTRATION_NUMBER).
 # Same three steps as TAX_ID_TYPE: store the element on the feature, score it in the comparison call, map the
 # attribute. A blank subtype on one side still matches a populated one (Senzing GDEV-4439).
 addElementToFeature       {"feature": "NATIONAL_ID", "element": "ID_SUBTYPE", "derived": "No", "display": 1}

@@ -49,10 +49,13 @@ This normalization makes the mapper emit, for each OFAC document type, the **cor
 
 | Class | OFAC labels (examples) | Senzing home | Type value |
 | --- | --- | --- | --- |
-| Business registration | Registration Number, Company Number, Commercial Registry Number, Enterprise Number, C.I.N., Registered Charity No., USCC/USCCC, File Number (a US state / Czech company file number) ... | `NATIONAL_ID` | `NATIONAL_ID_TYPE=REGISTRATION_NUMBER` |
+| Business registration | Registration Number, Company Number, Commercial Registry Number, Enterprise Number, C.I.N., Registered Charity No., File Number (a US state / Czech company file number) ... | `NATIONAL_ID` | `NATIONAL_ID_TYPE=REGISTRATION_NUMBER` |
 | Russian individual-entrepreneur reg | OGRNIP | `NATIONAL_ID` | `NATIONAL_ID_TYPE=REGISTRATION_NUMBER` + `NATIONAL_ID_SUBTYPE=OGRNIP` (see below) |
+| China Unified Social Credit Code | Unified Social Credit Code (USCC), United Social Credit Code Certificate (USCCC) | `NATIONAL_ID` | `NATIONAL_ID_TYPE=REGISTRATION_NUMBER` + `NATIONAL_ID_SUBTYPE=USCC`, country `CN` |
 | LEI | Legal Entity Number, LE Number | `LEI_NUMBER` | - |
-| Tax numbers | R.F.C., N.I.F., C.I.F., RTN, RUC #, RIF #, US FEIN, Italian Fiscal Code, Fiscal Code, Tax ID No., Paraguayan tax, Romanian Tax Registration, NIT #, NUIT | `TAX_ID` | no `TAX_ID_TYPE`; a Russian-issued Tax ID No. is `TAX_ID_TYPE=INN` |
+| Tax numbers | R.F.C., N.I.F., C.I.F., RTN, RUC #, RIF #, Italian Fiscal Code, Fiscal Code, Tax ID No., Paraguayan tax, Romanian Tax Registration, NUIT | `TAX_ID` | no `TAX_ID_TYPE`; a Russian-issued Tax ID No. is `TAX_ID_TYPE=INN` |
+| EIN | US FEIN | `TAX_ID` | `TAX_ID_TYPE=EIN`, `TAX_ID_COUNTRY=US` |
+| NIT | NIT # | `TAX_ID` | `TAX_ID_TYPE=NIT`, country from the document |
 | VAT | V.A.T. Number | `TAX_ID` | `TAX_ID_TYPE=VAT` |
 | CUIT | C.U.I.T. | `TAX_ID` | `TAX_ID_TYPE=CUIT`, `TAX_ID_COUNTRY=AR` |
 | Person national-id schemes | C.U.R.P., D.N.I., Cedula No., C.U.I.P., C.U.I., N.I.E., CNP, Turkish/UAE/Citizen's Card, Tazkira | `NATIONAL_ID` | upper-case scheme token (`CURP`, `DNI`, `CEDULA`, `CUIP`, `CUI`, `NIE`, `CNP`, `TCKN`, `EID`, `CCN`, `TAZKIRA`) |
@@ -70,12 +73,15 @@ The complete per-type table is generated from the code at the end of this docume
 
 `TAX_ID` in the config is **untyped without `TAX_ID_TYPE`** - one shared namespace per country. A generic
 national tax number carries **no** `TAX_ID_TYPE` (so a bare tax number from another source bridges instead of
-conflicting on a token); only VAT is typed, `TAX_ID_TYPE=VAT`, which keeps it apart from the national tax
-number once `TAX_ID_TYPE` is configured (below). **CUIT** is Argentina's tax id: the crosswalk vocabulary
+conflicting on a token). A label that names a scheme keeps that scheme's crosswalk token: VAT is
+`TAX_ID_TYPE=VAT`, which keeps it apart from the national tax number once `TAX_ID_TYPE` is configured (below);
+**US FEIN** is `TAX_ID_TYPE=EIN` (the crosswalk lists FEIN as a synonym of EIN), country `US`; **NIT #** is
+`TAX_ID_TYPE=NIT`, with the issuing country from the document because several countries issue a NIT. **CUIT** is Argentina's tax id: the crosswalk vocabulary
 puts it on `TAX_ID` with `TAX_ID_TYPE=CUIT`, country `AR` (OpenSanctions and Sayari had placed it on
 `NATIONAL_ID`). **INN**: OFAC labels the Russian taxpayer number "Tax ID No."; the label names the scheme only
 together with its issuer, so the entry's `type_by_country` (`{"RU": "INN"}`) adds `TAX_ID_TYPE=INN` when the
-document is issued by Russia - the same token the OpenSanctions exporter emits for `innCode`. **NIT / NUIT / Italian Fiscal Code** are tax ids -> `TAX_ID` (owner-confirmed; diverges from
+document is issued by Russia - the same token the OpenSanctions exporter emits for `innCode`. **NIT / NUIT /
+Italian Fiscal Code** are tax ids -> `TAX_ID` (owner-confirmed; diverges from
 OpenSanctions' `idNumber`/`OTHER_ID` bucketing for those, which is arguably an upstream OpenSanctions defect).
 
 ## Config dependency - `TAX_ID_TYPE`
@@ -105,12 +111,16 @@ config saves, and a loaded record shows the features).
 | `MMSI_NUMBER` | MMSI | `templateAdd` `GLOBAL_ID`, `F1E` |
 | `CALL_SIGN` | Vessel Call Sign / Other Vessel Call Sign | `templateAdd` `GLOBAL_ID`, `F1E` |
 | `ISIN_NUMBER` | ISIN | `templateAdd` `GLOBAL_ID`, `F1E` |
-| `NATIONAL_ID_SUBTYPE` | the sub-registry under a broad type: `OGRNIP` under `REGISTRATION_NUMBER` | `addElementToFeature` + `addComparisonCallElement` + `addAttribute` (element `ID_SUBTYPE`) |
+| `NATIONAL_ID_SUBTYPE` | the sub-registry under a broad type: `OGRNIP` and `USCC` under `REGISTRATION_NUMBER` | `addElementToFeature` + `addComparisonCallElement` + `addAttribute` (element `ID_SUBTYPE`) |
 
 OGRNIP (mapping entry 2772; feed `IDRegDocTypeID` 92772, matched by name) is
 `NATIONAL_ID_TYPE=REGISTRATION_NUMBER` + `NATIONAL_ID_SUBTYPE=OGRNIP`, country `RU`. A blank subtype on one
 side still matches a populated one (Senzing GDEV-4439), so a source that knows only the broad registration
 number still bridges. On the 2026-10-30 SDN file it occurs on 2 records.
+
+China's Unified Social Credit Code (entries 2001 and 1747, the code and its certificate) is
+`NATIONAL_ID_TYPE=REGISTRATION_NUMBER` + `NATIONAL_ID_SUBTYPE=USCC`, country `CN`, per the crosswalk's
+`USCC` entry.
 
 ## Payload attributes
 
@@ -188,8 +198,8 @@ mapper matches those by label. A `-` means the attribute is not emitted or takes
 | 1572 | SSN | `SSN` | - | - | - |
 | 1573 | R.F.C. | `TAX_ID` | - | - | - |
 | 1574 | D.N.I. | `NATIONAL_ID` | `DNI` | - | - |
-| 1575 | NIT # | `TAX_ID` | - | - | - |
-| 1576 | US FEIN | `TAX_ID` | - | - | `US` |
+| 1575 | NIT # | `TAX_ID` | `NIT` | - | - |
+| 1576 | US FEIN | `TAX_ID` | `EIN` | - | `US` |
 | 1577 | Driver's License No. | `DRIVERS_LICENSE` | - | - | - |
 | 1578 | RUC # | `TAX_ID` | - | - | - |
 | 1579 | N.I.E. | `NATIONAL_ID` | `NIE` | - | - |
@@ -258,7 +268,7 @@ mapper matches those by label. A `-` means the attribute is not emitted or takes
 | 1721 | Organization Code | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | - |
 | 1739 | Citizen's Card Number | `NATIONAL_ID` | `CCN` | - | - |
 | 1740 | UAE Identification | `NATIONAL_ID` | `EID` | - | `AE` |
-| 1747 | United Social Credit Code Certificate (USCCC) | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | `CN` |
+| 1747 | United Social Credit Code Certificate (USCCC) | `NATIONAL_ID` | `REGISTRATION_NUMBER` | `USCC` | `CN` |
 | 1751 | Chamber of Commerce Number | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | - |
 | 1752 | Legal Entity Number | `LEI` | - | - | - |
 | 1753 | Business Number | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | - |
@@ -269,7 +279,7 @@ mapper matches those by label. A `-` means the attribute is not emitted or takes
 | 1835 | File Number | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | - |
 | 1854 | C.U.I. | `NATIONAL_ID` | `CUI` | - | - |
 | 1891 | Seafarer's Identification Document | `OTHER_ID` | `SEAFARER_ID` | - | - |
-| 2001 | Unified Social Credit Code (USCC) | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | `CN` |
+| 2001 | Unified Social Credit Code (USCC) | `NATIONAL_ID` | `REGISTRATION_NUMBER` | `USCC` | `CN` |
 | 2067 | Central Registration System Number | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | - |
 | 2121 | Economic Register Number (CBLS) | `NATIONAL_ID` | `REGISTRATION_NUMBER` | - | - |
 | 2158 | Trademark number | payload `TRADEMARK_NUMBER` | - | - | - |
