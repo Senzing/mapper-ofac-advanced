@@ -1,0 +1,51 @@
+name: Pytest
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pytest:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # Call ./venv/bin/python explicitly: setup-python's directory is prepended to PATH ahead of the venv,
+      # so a bare `python` is the runner interpreter, not the venv.
+      - name: Install dependencies
+        run: |
+          python -m venv --upgrade-deps ./venv
+          ./venv/bin/python -m pip install --group test
+
+      # The mapper prefers lxml and falls back to the standard-library parser; test both.
+      - name: Run tests with the lxml parser (coverage at least 80%)
+        run: |
+          ./venv/bin/python -m coverage run --source=src -m pytest
+          ./venv/bin/python -m coverage report --fail-under=80
+
+      - name: Run tests with the standard-library parser
+        run: |
+          ./venv/bin/python -m pip uninstall --yes lxml
+          ./venv/bin/python -m pytest
